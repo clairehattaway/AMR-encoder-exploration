@@ -69,21 +69,15 @@ class BiMambaEncoder(nn.Module):
             self._checked_mask = True
         x = src + pos if (self.add_pos and pos is not None) else src
         x = x.transpose(0, 1)  # (B, L, D)
-        B = x.shape[0]
-        if self.chunk_size and B > self.chunk_size and torch.is_grad_enabled():
-            outs = [checkpoint(self._run_layers, x[i:i + self.chunk_size], pad[i:i + self.chunk_size],
-                               use_reentrant=False)
-                    for i in range(0, B, self.chunk_size)]
-            x = torch.cat(outs, dim=0)
-        elif self.chunk_size and B > self.chunk_size:
-            # inference: no backward pass, so plain chunking is enough
-            x = torch.cat([self._run_layers(x[i:i + self.chunk_size], pad[i:i + self.chunk_size])
-                           for i in range(0, B, self.chunk_size)], dim=0)
-        else:
-            x = self._run_layers(x, pad)
-        return x.transpose(0, 1)  # (L, B, D)
-
-    def _run_layers(self, x, pad):
+        B, c = x.shape[0], self.chunk_size
         for layer in self.layers:
-            x = layer(x, pad)
-        return x
+            if c and B > c and torch.is_grad_enabled():
+                # one layer, one chunk at a time: peak memory ~ chunk_size, independent of n_layers
+                x = torch.cat([checkpoint(layer, x[i:i + c], pad[i:i + c], use_reentrant=False)
+                               for i in range(0, B, c)], dim=0)
+            elif c and B > c:
+                # inference (no backward pass): plain chunking is enough
+                x = torch.cat([layer(x[i:i + c], pad[i:i + c]) for i in range(0, B, c)], dim=0)
+            else:
+                x = layer(x, pad)
+        return x.transpose(0, 1)  # (L, B, D)
