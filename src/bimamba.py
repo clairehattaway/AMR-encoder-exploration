@@ -2,6 +2,7 @@
 TransformerEncoder in qd_detr_transformer.py (same inputs, same outputs)."""
 import torch
 import torch.nn as nn
+from torch.utils.checkpoint import checkpoint
 from mambapy.mamba import MambaBlock, MambaConfig
 
 
@@ -42,10 +43,17 @@ class BiMambaBlock(nn.Module):
 class BiMambaEncoder(nn.Module):
     """Same call signature as TransformerEncoder:
     src (L, B, D) sequence-first, src_key_padding_mask (B, L) with True = padding,
-    pos (L, B, D). Returns (L, B, D)."""
+    pos (L, B, D). Returns (L, B, D).
 
-    def __init__(self, d, n_layers=2, d_state=16, merge='concat', dropout=0.1, add_pos=True):
+    chunk_size: during training, run the batch through the encoder in chunks of this
+    many samples with gradient checkpointing. The math is identical to running the
+    whole batch at once, but peak GPU memory scales with chunk_size instead of the
+    batch size (mambapy's scan stores a B x L x 2D x d_state tensor). 0 = off."""
+
+    def __init__(self, d, n_layers=2, d_state=16, merge='concat', dropout=0.1, add_pos=True,
+                 chunk_size=0):
         super().__init__()
+        self.chunk_size = chunk_size
         self.layers = nn.ModuleList(
             BiMambaBlock(d, d_state=d_state, merge=merge, dropout=dropout) for _ in range(n_layers))
         self.add_pos = add_pos
@@ -61,6 +69,21 @@ class BiMambaEncoder(nn.Module):
             self._checked_mask = True
         x = src + pos if (self.add_pos and pos is not None) else src
         x = x.transpose(0, 1)  # (B, L, D)
+        B = x.shape[0]
+        if self.chunk_size and B > self.chunk_size and torch.is_grad_enabled():
+            outs = [checkpoint(self._run_layers, x[i:i + self.chunk_size], pad[i:i + self.chunk_size],
+                               use_reentrant=False)
+                    for i in range(0, B, self.chunk_size)]
+            x = torch.cat(outs, dim=0)
+        elif self.chunk_size and B > self.chunk_size:
+            # inference: no backward pass, so plain chunking is enough
+            x = torch.cat([self._run_layers(x[i:i + self.chunk_size], pad[i:i + self.chunk_size])
+                           for i in range(0, B, self.chunk_size)], dim=0)
+        else:
+            x = self._run_layers(x, pad)
+        return x.transpose(0, 1)  # (L, B, D)
+
+    def _run_layers(self, x, pad):
         for layer in self.layers:
             x = layer(x, pad)
-        return x.transpose(0, 1)  # (L, B, D)
+        return x

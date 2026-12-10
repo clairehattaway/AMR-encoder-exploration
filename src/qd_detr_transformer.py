@@ -62,6 +62,7 @@ class Transformer(nn.Module):
                  bimamba_layers=2,
                  bimamba_d_state=16,
                  bimamba_merge='concat',
+                 bimamba_chunk=0,
                  ):
         super().__init__()
         if encoder_type not in ('transformer', 'bimamba'):
@@ -99,7 +100,8 @@ class Transformer(nn.Module):
 
         if encoder_type == 'bimamba':
             self.encoder = BiMambaEncoder(d_model, n_layers=bimamba_layers, d_state=bimamba_d_state,
-                                          merge=bimamba_merge, dropout=dropout)
+                                          merge=bimamba_merge, dropout=dropout,
+                                          chunk_size=bimamba_chunk)
 
         self.d_model = d_model
         self.nhead = nhead
@@ -768,6 +770,7 @@ def build_transformer(args):
         bimamba_layers=getattr(args, 'bimamba_layers', 2),
         bimamba_d_state=getattr(args, 'bimamba_d_state', 16),
         bimamba_merge=getattr(args, 'bimamba_merge', 'concat'),
+        bimamba_chunk=getattr(args, 'bimamba_chunk', 0),
     )
 
 
