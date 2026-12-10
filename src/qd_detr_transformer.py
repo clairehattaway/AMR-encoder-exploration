@@ -67,6 +67,7 @@ class Transformer(nn.Module):
         if encoder_type not in ('transformer', 'bimamba'):
             raise ValueError(f"encoder_type must be 'transformer' or 'bimamba', got {encoder_type!r}")
         self.encoder_type = encoder_type
+        print(f'[Transformer] temporal encoder = {encoder_type}', flush=True)
 
         t2v_encoder_layer = T2V_TransformerEncoderLayer(d_model, nhead, dim_feedforward,
                                                 dropout, activation, normalize_before)
