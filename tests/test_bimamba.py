@@ -32,6 +32,23 @@ def test_shape_and_both_directions():
     assert not torch.allclose(enc(x3, src_key_padding_mask=pad)[45], y[45]), "late frame blind to past"
 
 
+def test_chunked_matches_full():
+    """chunk_size + checkpointing must give the same outputs AND gradients as the full batch."""
+    torch.manual_seed(0)
+    full = BiMambaEncoder(d=32, n_layers=2, dropout=0.0).train()
+    chunked = BiMambaEncoder(d=32, n_layers=2, dropout=0.0, chunk_size=3).train()
+    chunked.load_state_dict(full.state_dict())
+    x = torch.randn(50, 8, 32)
+    pad = torch.zeros(8, 50, dtype=torch.bool); pad[1, 30:] = True; pad[6, 12:] = True
+    xa, xb = x.clone().requires_grad_(), x.clone().requires_grad_()
+    ya, yb = full(xa, src_key_padding_mask=pad), chunked(xb, src_key_padding_mask=pad)
+    assert torch.allclose(ya, yb, atol=1e-5)
+    (ya ** 2).sum().backward(); (yb ** 2).sum().backward()
+    assert torch.allclose(xa.grad, xb.grad, atol=1e-4)
+    for (n, pa), (_, pb) in zip(full.named_parameters(), chunked.named_parameters()):
+        assert torch.allclose(pa.grad, pb.grad, atol=1e-4), n
+
+
 if __name__ == '__main__':
-    test_padding_invariance(); test_shape_and_both_directions()
+    test_padding_invariance(); test_shape_and_both_directions(); test_chunked_matches_full()
     print('all BiMamba tests passed')
