@@ -49,7 +49,7 @@ results_dir: results_pretraining
 # clotho-moment-specific config
 dset_name: clotho-moment
 clip_length: 1
-train_path: clotho_moment_train_release.jsonl
+train_path: data/clotho_moment_train_release.jsonl
 val_path: data/clotho_moment_val_release.jsonl
 test_path: data/clotho_moment_test_release.jsonl
 submission_path: data/dcase2026_private.jsonl
