@@ -19,6 +19,7 @@ Modification implementations are based on Chunarkar et al.'s approach and employ
 2. A BiMamba temporal encoder, replacing the transformer encoder found in the AM-DETR block.
 
 ## Repository Structure
+New additions are marked. The alignment folder contains related files for the contrastive alignment heads, while the BiMamba changes are reflected in the src folder, under ```src/bimamba.py``` and ```src/qd_detr_transformer.py```. Experimental runs are held in the notebooks folder.
 ```
 ├── notebooks/               ← Colab notebooks that ran every experiment
 ├── alignment/               ← NEW: contrastive alignment heads
@@ -49,6 +50,17 @@ Modification implementations are based on Chunarkar et al.'s approach and employ
 | ```src/bimamba.py``` | BiMamba Encoder implementation imported for full AM-DETR block. |
 | ```src/qd_detr_transformer.py``` | New encoder_type option (transformer | bimamba). |
 | ```config_bimamba.yml``` and ```config_pretraining_bimamba.yml``` | Additional configuration keys for Mamba implementation. |
+
+## AM-DETR experiments (A1–A4)
+| Notebook | Experiment | Notes |
+| :-: | :-: | :-: |
+| ```A1_run.ipynb``` | 	A1 baseline | M4 pretraining on Clotho-Moment, fine-tuning on CASTELLA × 3 seeds, and evaluation of each seed. |
+| ```a2_aligned_transformer_gpu.ipynb``` | A2 | Builds the aligned features, generates configs that differ from A1 only in the input features plus a separate results_dir per seed, runs a 1-epoch smoke test, then pretrains, fine-tunes × 3, and evaluates on val/test. |
+| ```A3_run.ipynb``` | A3 | Same as A1 with config_bimamba.yml (2 layers, d_state 16, concat merge). |
+| ```a4_aligned_bimamba_gpu.ipynb``` | A4 | A2's inputs with A3's encoder settings pinned. STAGE (pretrain | finetune) and SEED set and run once per stage/seed. |
+| ```a4_eval.ipynb``` | A4 (eval) | Scores each finished seed on val and test. |
+
+
 
 ## Dataset - _Extracted Features_
 | Dataset | Link |
